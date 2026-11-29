@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+import logging
+import time
 from typing import Literal
 
 import requests
@@ -13,6 +15,11 @@ IndexerProvider = Literal["prowlarr", "jackett", "none"]
 
 TORZNAB_NAMESPACE = "{http://torznab.com/schemas/2015/feed}"
 DEFAULT_SEARCH_RESULTS = 30
+PROWLARR_SEARCH_TIMEOUT_SECONDS = 20
+PROWLARR_SEARCH_ATTEMPTS = 3
+PROWLARR_RETRY_DELAY_SECONDS = 1
+
+log = logging.getLogger(__name__)
 
 
 def select_indexer_provider() -> IndexerProvider:
@@ -45,13 +52,50 @@ def search_prowlarr(
     url = f"{prowlarr_url}/api/v1/search"
     params = {"query": query.lower(), "type": "search"}
     headers = {"X-Api-Key": api_key}
-    try:
-        response = requests.get(url, headers=headers, params=params, timeout=8)
-        if not response.ok:
-            return []
-        return normalize_prowlarr_results(response.json(), max_results=max_results)
-    except Exception:
-        return []
+    for attempt in range(1, PROWLARR_SEARCH_ATTEMPTS + 1):
+        try:
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=PROWLARR_SEARCH_TIMEOUT_SECONDS,
+            )
+            if not response.ok:
+                log.warning(
+                    "Prowlarr search failed with HTTP %s (attempt %s/%s)",
+                    response.status_code,
+                    attempt,
+                    PROWLARR_SEARCH_ATTEMPTS,
+                )
+            else:
+                payload = response.json()
+                if not isinstance(payload, list):
+                    log.warning(
+                        "Prowlarr search returned an unexpected response (attempt %s/%s)",
+                        attempt,
+                        PROWLARR_SEARCH_ATTEMPTS,
+                    )
+                else:
+                    results = normalize_prowlarr_results(payload, max_results=max_results)
+                    if results:
+                        return results
+                    log.info(
+                        "Prowlarr search returned no usable results (attempt %s/%s)",
+                        attempt,
+                        PROWLARR_SEARCH_ATTEMPTS,
+                    )
+        except (requests.RequestException, ValueError) as exc:
+            log.warning(
+                "Prowlarr search request failed (attempt %s/%s): %s",
+                attempt,
+                PROWLARR_SEARCH_ATTEMPTS,
+                exc,
+            )
+
+        if attempt < PROWLARR_SEARCH_ATTEMPTS:
+            time.sleep(PROWLARR_RETRY_DELAY_SECONDS)
+
+    return []
 
 
 def normalize_prowlarr_results(

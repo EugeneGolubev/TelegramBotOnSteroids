@@ -62,15 +62,18 @@ def _allowed(chat_type: str, chat_id: int, user_id: int) -> bool:
 
 # Store pending magnet per-user via PTB user_data
 
-async def send_search_page(msg, context):
+async def send_search_page(message, context):
+    """Send one page of the current search and its navigation controls."""
     page = context.user_data.get("search_page", 0)
     results = context.user_data.get("search_results", [])
     per = SEARCH_PAGE_SIZE
     total = len(results)
-    pages = (total + per - 1) // per
+    pages = max(1, (total + per - 1) // per)
+    page = min(max(0, int(page)), pages - 1)
+    context.user_data["search_page"] = page
     start = page * per
     subset = results[start:start+per]
-    chat_type = msg.message.chat.type
+    chat_type = message.chat.type
     delay = 0.1 if chat_type == "private" else 1.0  # slower for groups to avoid flood limits
     log.debug(f"[SEARCH PAGE] page={page+1}/{pages} chat_type={chat_type} delay={delay}s total={total}")
 
@@ -81,7 +84,7 @@ async def send_search_page(msg, context):
             f"🎬 *{i+1}. {title}*\n"
             f"📦 {format_torrent_size(t['size'])} | 👥 {t['seeders']} | 🌍 `{tracker}`"
         )
-        await msg.message.reply_text(
+        await message.reply_text(
             text,
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("🔗 Get Magnet", callback_data=f"magnet_{i}")]]
@@ -99,7 +102,7 @@ async def send_search_page(msg, context):
     markup = InlineKeyboardMarkup(
         [[InlineKeyboardButton(info, callback_data="noop")]] + ([kb] if kb else [])
     )
-    await msg.message.reply_text("Navigate:", reply_markup=markup)
+    await message.reply_text("Navigate:", reply_markup=markup)
 
 
 def _media_category_markup() -> InlineKeyboardMarkup:
@@ -373,14 +376,16 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Choose category:", reply_markup=InlineKeyboardMarkup(kb))
         return
 
-    results = search_torrents(text)
+    # Indexer queries can take several seconds.  Keep the update loop free so
+    # callback buttons remain responsive while Prowlarr is working.
+    results = await asyncio.to_thread(search_torrents, text)
     if not results:
         await update.message.reply_text("😕 No torrents found.")
         return
 
     context.user_data['search_results'] = results
     context.user_data['search_page'] = 0
-    await send_search_page(update, context)
+    await send_search_page(update.message, context)
 
 async def handle_category_selection(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
@@ -395,9 +400,32 @@ async def handle_category_selection(update: Update, context: ContextTypes.DEFAUL
         return
 
     if data in ("page_prev", "page_next"):
-        context.user_data["search_page"] += 1 if data == "page_next" else -1
-        await q.message.delete()
-        await send_search_page(q, context)
+        results = context.user_data.get("search_results", [])
+        if not results:
+            await q.edit_message_text("This search expired. Please search again.")
+            return
+
+        total_pages = (len(results) + SEARCH_PAGE_SIZE - 1) // SEARCH_PAGE_SIZE
+        current_page = max(0, int(context.user_data.get("search_page", 0)))
+        next_page = current_page + (1 if data == "page_next" else -1)
+        context.user_data["search_page"] = min(max(0, next_page), total_pages - 1)
+
+        # Do not remove the only navigation control until the replacement page
+        # has been delivered.  Previously a Telegram/API error during delivery
+        # left the user with no Next button and no way to retry.
+        try:
+            await send_search_page(q.message, context)
+        except Exception:
+            context.user_data["search_page"] = current_page
+            log.exception("Could not send search results page")
+            return
+
+        try:
+            await q.message.delete()
+        except Exception:
+            # The new page is already usable; leaving the old navigation
+            # message behind is preferable to losing the new results.
+            log.warning("Could not delete previous search navigation message", exc_info=True)
         return
 
     if data.startswith("magnet_"):
