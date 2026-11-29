@@ -5,6 +5,7 @@ from bot.handlers import (
     _allowed,
     _format_speed,
     format_torrent_size,
+    handle_category_selection,
     handle_message,
     handle_media_callback,
     handle_media_files,
@@ -86,6 +87,68 @@ async def test_handle_message_search(monkeypatch):
     await handle_message(mock_update, mock_context)
     assert mock_context.user_data["search_page"] == 0
     assert len(mock_context.user_data["search_results"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_search_next_sends_replacement_before_removing_old_navigation(monkeypatch):
+    query = MagicMock()
+    query.data = "page_next"
+    query.answer = AsyncMock()
+    query.message.chat.type = "private"
+    query.message.chat.id = 123
+    query.message.reply_text = AsyncMock()
+    query.message.delete = AsyncMock()
+    query.from_user.id = 123
+    update = MagicMock(callback_query=query)
+    context = MagicMock()
+    context.user_data = {
+        "search_page": 0,
+        "search_results": [
+            {
+                "title": f"Torrent {number}",
+                "size": 1,
+                "seeders": 1,
+                "tracker": "Indexer",
+                "magnet": f"magnet:?xt=urn:btih:{number}",
+            }
+            for number in range(11)
+        ],
+    }
+
+    monkeypatch.setattr("bot.handlers._allowed", lambda *args: True)
+    delivery = AsyncMock()
+    monkeypatch.setattr("bot.handlers.send_search_page", delivery)
+
+    await handle_category_selection(update, context)
+
+    assert context.user_data["search_page"] == 1
+    delivery.assert_awaited_once_with(query.message, context)
+    query.message.delete.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_search_next_keeps_old_navigation_when_replacement_fails(monkeypatch):
+    query = MagicMock()
+    query.data = "page_next"
+    query.answer = AsyncMock()
+    query.message.chat.type = "private"
+    query.message.chat.id = 123
+    query.message.delete = AsyncMock()
+    query.from_user.id = 123
+    update = MagicMock(callback_query=query)
+    context = MagicMock()
+    context.user_data = {"search_page": 0, "search_results": [{}] * 11}
+
+    monkeypatch.setattr("bot.handlers._allowed", lambda *args: True)
+    monkeypatch.setattr(
+        "bot.handlers.send_search_page",
+        AsyncMock(side_effect=RuntimeError("Telegram unavailable")),
+    )
+
+    await handle_category_selection(update, context)
+
+    assert context.user_data["search_page"] == 0
+    query.message.delete.assert_not_awaited()
 
 @pytest.mark.asyncio
 async def test_handle_status(monkeypatch):

@@ -55,7 +55,7 @@ def test_search_prowlarr_uses_api_search_and_normalizes_results(monkeypatch):
         (
             "http://prowlarr:9696/api/v1/search",
             {"query": "ubuntu 24.04", "type": "search"},
-            8,
+            indexers.PROWLARR_SEARCH_TIMEOUT_SECONDS,
         )
     ]
     assert results == [
@@ -93,6 +93,7 @@ def test_search_torrents_uses_jackett_fallback(monkeypatch):
 
 def test_search_torrents_returns_empty_for_failed_prowlarr_response(monkeypatch):
     monkeypatch.setenv("PROWLARR_API_KEY", "prowlarr-key")
+    monkeypatch.setattr(indexers, "PROWLARR_SEARCH_ATTEMPTS", 1)
     response = MagicMock(ok=False, text="")
     monkeypatch.setattr(indexers.requests, "get", lambda *a, **kw: response)
 
@@ -101,7 +102,28 @@ def test_search_torrents_returns_empty_for_failed_prowlarr_response(monkeypatch)
 
 def test_search_torrents_returns_empty_for_malformed_prowlarr_response(monkeypatch):
     monkeypatch.setenv("PROWLARR_API_KEY", "prowlarr-key")
+    monkeypatch.setattr(indexers, "PROWLARR_SEARCH_ATTEMPTS", 1)
     response = MagicMock(ok=True, text="<not xml")
     monkeypatch.setattr(indexers.requests, "get", lambda *a, **kw: response)
 
     assert indexers.search_torrents("anything") == []
+
+
+def test_search_prowlarr_retries_empty_response(monkeypatch):
+    monkeypatch.setenv("PROWLARR_API_KEY", "prowlarr-key")
+    empty_response = MagicMock(ok=True)
+    empty_response.json.return_value = []
+    success_response = MagicMock(ok=True)
+    success_response.json.return_value = [
+        {"title": "Available later", "magnetUrl": "magnet:?xt=urn:btih:abc"}
+    ]
+    request = MagicMock(side_effect=[empty_response, success_response])
+    delay = MagicMock()
+    monkeypatch.setattr(indexers.requests, "get", request)
+    monkeypatch.setattr(indexers.time, "sleep", delay)
+
+    results = indexers.search_prowlarr("query")
+
+    assert results[0]["title"] == "Available later"
+    assert request.call_count == 2
+    delay.assert_called_once_with(indexers.PROWLARR_RETRY_DELAY_SECONDS)
