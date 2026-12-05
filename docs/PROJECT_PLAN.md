@@ -78,7 +78,7 @@ Goals:
 
 Planned actions:
 
-1. Choose base images for each service. Done: `qmcgaw/gluetun`, LinuxServer qBittorrent/Prowlarr, and `containrrr/watchtower`.
+1. Choose base images for each service. Done: `qmcgaw/gluetun`, LinuxServer qBittorrent/Prowlarr, and `nickfedor/watchtower`.
 2. Add named services to Compose. Done.
 3. Add volumes under `data/` and `downloads/`. Done.
 4. Route qBittorrent with `network_mode: service:vpn`. Done.
