@@ -140,7 +140,7 @@ Networking:
 Security note:
 
 - Requires Docker socket access, so it should be configured deliberately.
-- Consider notification-only mode before enabling automatic updates.
+- Automatically updates explicitly labelled services; unlabelled services are excluded.
 
 Selected initial image:
 
@@ -211,5 +211,4 @@ QB_CATEGORY_OTHERS_PATH=/downloads/Others
 ## Open Decisions
 
 - VPN provider and protocol values for Gluetun.
-- Whether Watchtower should auto-update or only notify.
 - Whether Plex remains host-installed or becomes part of the Compose stack later.
