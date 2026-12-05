@@ -93,6 +93,8 @@ services:
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
     container_name: prowlarr
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     environment:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
@@ -106,6 +108,8 @@ services:
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:latest
     container_name: flaresolverr
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     profiles:
       - cloudflare
     environment:
@@ -116,6 +120,8 @@ services:
   jackett:
     image: lscr.io/linuxserver/jackett:latest
     container_name: jackett
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     profiles:
       - legacy-indexer
     environment:
@@ -132,14 +138,17 @@ services:
     restart: unless-stopped
 
   watchtower:
-    image: containrrr/watchtower:latest
+    image: nickfedor/watchtower:latest
     container_name: watchtower
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     profiles:
       - updates
     environment:
       TZ: ${TZ:-Europe/Warsaw}
       WATCHTOWER_CLEANUP: ${WATCHTOWER_CLEANUP:-true}
       WATCHTOWER_POLL_INTERVAL: ${WATCHTOWER_POLL_INTERVAL:-86400}
+      WATCHTOWER_LABEL_ENABLE: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped

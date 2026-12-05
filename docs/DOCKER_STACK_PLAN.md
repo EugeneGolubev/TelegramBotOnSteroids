@@ -144,7 +144,7 @@ Security note:
 
 Selected initial image:
 
-- `containrrr/watchtower:latest`
+- `nickfedor/watchtower:latest` (label-filtered automatic updates)
 
 ## Compose Profiles
 

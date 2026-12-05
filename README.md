@@ -119,6 +119,20 @@ Start with Watchtower:
 docker compose --profile updates up -d
 ```
 
+Watchtower automatically updates only containers bearing the
+`com.centurylinklabs.watchtower.enable=true` label: Prowlarr, optional
+FlareSolverr and Jackett, and Watchtower itself. Other containers, including
+future services without that label, are excluded. Updates can restart the
+selected services without prior testing. The locally built bot is not
+automatically updated; update VPN and qBittorrent together through Compose
+because qBittorrent shares the VPN container's network namespace.
+
+After adding labels to existing services, recreate those services with Compose
+for the labels to take effect. Recreating only Watchtower leaves existing
+containers unlabelled until their next recreation. For example, to apply the
+Prowlarr label, run `docker compose up -d --no-deps prowlarr` (this restarts
+Prowlarr). Apply the same approach to optional services when enabled.
+
 Start the optional Cloudflare helper for Prowlarr:
 
 ```bash
