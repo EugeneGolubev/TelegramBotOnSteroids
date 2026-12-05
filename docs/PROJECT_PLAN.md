@@ -157,4 +157,4 @@ Planned actions:
 2. Add update instructions.
 3. Add log inspection commands.
 4. Add troubleshooting guide.
-5. Decide whether Watchtower should update automatically or only notify.
+5. Watchtower automatically updates explicitly labelled services; unlabelled services are excluded.

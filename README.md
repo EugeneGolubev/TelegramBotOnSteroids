@@ -133,6 +133,19 @@ containers unlabelled until their next recreation. For example, to apply the
 Prowlarr label, run `docker compose up -d --no-deps prowlarr` (this restarts
 Prowlarr). Apply the same approach to optional services when enabled.
 
+To check the running image, state, and recent logs:
+
+```bash
+docker inspect watchtower --format 'Image: {{.Config.Image}}; state: {{.State.Status}}'
+docker logs --tail 20 watchtower
+```
+
+The image should be `nickfedor/watchtower:latest` and the state `running`.
+On 2026-12-05, the Raspberry Pi deployment was verified running Watchtower
+1.24.3 with Docker API v1.54 after the old image failed with an API version
+error. Prowlarr was recreated to apply its update label. The first scheduled
+update check had not yet run at the time of verification.
+
 Start the optional Cloudflare helper for Prowlarr:
 
 ```bash
